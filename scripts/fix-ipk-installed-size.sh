@@ -36,7 +36,26 @@ rm -f control.tar.gz
 tar czf control.tar.gz -C control_extract control
 
 rm -f patched.ipk
-ar rc patched.ipk debian-binary control.tar.gz data.tar.gz
+# Do NOT repack with GNU `ar rc`: its default deterministic mode writes member
+# mode "644" (no S_IFREG bit) and GNU-style "name/" identifiers. webOS's
+# BusyBox-based opkg rejects that ("unrecognized file type"), so the TV reports
+# -5 "ipk verified failed" (issues #75, #79). Write the same header format the
+# webos-packager-plugin itself emits: bare names and mode 100644.
+node -e '
+const fs = require("fs");
+const [out, ...members] = process.argv.slice(1);
+const mtime = Math.floor(Date.now() / 1000).toString();
+const parts = [Buffer.from("!<arch>\n")];
+for (const name of members) {
+  const body = fs.readFileSync(name);
+  parts.push(Buffer.from(
+    name.padEnd(16) + mtime.padEnd(12) + "0".padEnd(6) + "0".padEnd(6) +
+    "100644".padEnd(8) + body.length.toString().padEnd(10) + "`\n"));
+  parts.push(body);
+  if (body.length % 2) parts.push(Buffer.from("\n"));
+}
+fs.writeFileSync(out, Buffer.concat(parts));
+' patched.ipk debian-binary control.tar.gz data.tar.gz
 
 cp patched.ipk "$IPK"
 echo "Patched $IPK in place."
