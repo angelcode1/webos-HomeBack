@@ -333,6 +333,11 @@ export class RibbonService {
 		this.beginEditing(this.selectedLaunchPoint);
 	}
 
+	/** Pointer click on empty screen space outside the tiles behaves like Back. */
+	public dismissFromBackdrop(): void {
+		this.handleBack();
+	}
+
 	private handleBack(): void {
 		this.noteInteraction();
 		if (this.moving) this.finishEditing();
