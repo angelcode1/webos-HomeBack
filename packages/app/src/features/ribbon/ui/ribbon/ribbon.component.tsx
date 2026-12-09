@@ -21,6 +21,10 @@ export const Ribbon = observer((): JSX.Element => {
 			<div
 				ref={service.ribbonRef}
 				className={`${s.group} ${service.visible ? s.visible : ''}`}
+				onClick={event => {
+					// The group spans the screen; only clicks on it, not on a tile, dismiss.
+					if (event.target === event.currentTarget) service.dismissFromBackdrop();
+				}}
 			>
 				{service.launcherService.visible.map((launchPoint, index) => (
 					<RibbonCard
