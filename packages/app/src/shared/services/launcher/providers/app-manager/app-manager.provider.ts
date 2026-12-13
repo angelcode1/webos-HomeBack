@@ -9,6 +9,7 @@ import {
 } from '../../model/icon-fallback';
 import type { LaunchPointsProvider, ProviderState } from '../launch-points.provider';
 import type { AppManagerMessage } from './app-manager.interface';
+import { replaceSnapshotIcon } from './app-manager.lib';
 
 const INPUT_APP_ID = /^com\.webos\.app\.(?:hdmi\d+|av\d+|component\d+)$/i;
 const ICON_CONCURRENCY = 4;
@@ -163,10 +164,7 @@ export class AppManagerProvider implements LaunchPointsProvider {
 			}
 
 			runInAction(() => {
-				const current = this.launchPoints.find(
-					lp => lp.launchPointId === snapshot.launchPointId,
-				);
-				if (current) current.icon = response.dataUrl!;
+				replaceSnapshotIcon(this.launchPoints, snapshot.launchPointId, response.dataUrl!);
 			});
 		} catch (error) {
 			if (__DEV__) console.warn(`Unable to hydrate icon for ${snapshot.id}:`, error);
