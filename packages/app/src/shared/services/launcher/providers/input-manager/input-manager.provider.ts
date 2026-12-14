@@ -1,6 +1,6 @@
-import { computed, makeObservable } from 'mobx';
+import { computed, makeObservable, observable, reaction, runInAction } from 'mobx';
 
-import { LunaTopic } from 'shared/services/luna';
+import { luna, LunaTopic } from 'shared/services/luna';
 import type { LaunchPointInput } from '../../api/launch-point.interface';
 import { genericInputIcon } from '../../model/icon-fallback';
 import type { LaunchPointsProvider, ProviderState } from '../launch-points.provider';
@@ -10,6 +10,9 @@ export class InputProvider implements LaunchPointsProvider {
 	private readonly topic = new LunaTopic<InputManagerMessage>(
 		'luna://com.webos.service.eim/getAllInputStatus',
 	);
+	// Icon path reported by eim (iconPrefix + icon) -> loaded data URL.
+	private readonly icons = observable.map<string, string>();
+	private readonly requestedIcons = new Set<string>();
 
 	public constructor() {
 		makeObservable(
@@ -19,6 +22,15 @@ export class InputProvider implements LaunchPointsProvider {
 				launchPoints: computed.struct,
 			},
 			{ autoBind: true },
+		);
+
+		reaction(
+			() => this.topic.message,
+			message => {
+				if (!message?.returnValue || !Array.isArray(message.devices)) return;
+				for (const device of message.devices) this.loadIcon(device);
+			},
+			{ fireImmediately: true },
 		);
 	}
 
@@ -36,6 +48,24 @@ export class InputProvider implements LaunchPointsProvider {
 			.map(this.mapDeviceToLaunchPoint);
 	}
 
+	private loadIcon(device: Device): void {
+		const path = iconPath(device);
+		if (!path || this.requestedIcons.has(path)) return;
+		this.requestedIcons.add(path);
+
+		luna<{ dataUrl: string | null }>(`luna://${process.env.SERVICE_ID}/readIcon`, {
+			paths: [path],
+		})
+			.then(response => {
+				if (response.dataUrl) runInAction(() => this.icons.set(path, response.dataUrl!));
+			})
+			.catch(error => {
+				// Keep the generic glyph; allow a retry on the next eim update.
+				this.requestedIcons.delete(path);
+				if (__DEV__) console.warn(`Unable to load input icon ${path}:`, error);
+			});
+	}
+
 	private isPhysicalDevice(device: Device): boolean {
 		return !('mvpdIcon' in device || 'pigImage' in device);
 	}
@@ -45,8 +75,13 @@ export class InputProvider implements LaunchPointsProvider {
 			id: device.appId,
 			launchPointId: `@input:${device.appId}`,
 			title: device.label,
-			icon: genericInputIcon,
+			icon: this.icons.get(iconPath(device)) ?? genericInputIcon,
 			iconColor: '#ffffff',
 		};
 	}
 }
+
+const iconPath = ({ iconPrefix, icon }: Device): string =>
+	typeof iconPrefix === 'string' && typeof icon === 'string' && icon
+		? `${iconPrefix}${icon}`
+		: '';

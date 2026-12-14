@@ -5,7 +5,16 @@ const APP_ROOTS = [
 	'/usr/palm/applications',
 	'/media/cryptofs/apps/usr/palm/applications',
 	'/media/developer/apps/usr/palm/applications',
+	// Built-in apps updated outside the firmware (e.g. Web Browser on webOS 8).
+	'/mnt/otncabi/usr/palm/applications',
 ] as const;
+
+// Icons may also come from shared system assets that hold no apps, such as
+// the input icons reported by com.webos.service.eim (iconPrefix + icon).
+export const ICON_ROOTS: readonly string[] = [
+	...APP_ROOTS,
+	'/usr/palm/plugins/inputapps',
+];
 
 const MAX_ICON_BYTES = 2 * 1024 * 1024;
 const ICON_CACHE_MAX_ENTRIES = 128;
@@ -38,7 +47,10 @@ const isString = (value: unknown): value is string =>
 const containsPath = (root: string, candidate: string): boolean =>
 	candidate === root || candidate.startsWith(`${root}${sep}`);
 
-const canonicalAllowedPath = async (candidate: string): Promise<string | null> => {
+const canonicalAllowedPath = async (
+	candidate: string,
+	roots: readonly string[],
+): Promise<string | null> => {
 	let realCandidate: string;
 	try {
 		realCandidate = await fs.realpath(candidate);
@@ -46,7 +58,7 @@ const canonicalAllowedPath = async (candidate: string): Promise<string | null> =
 		return null;
 	}
 
-	for (const root of APP_ROOTS) {
+	for (const root of roots) {
 		try {
 			const realRoot = await fs.realpath(root);
 			if (containsPath(realRoot, realCandidate)) return realCandidate;
@@ -58,9 +70,12 @@ const canonicalAllowedPath = async (candidate: string): Promise<string | null> =
 	return null;
 };
 
-const lexicalAllowedPath = (candidate: string): boolean => {
+export const lexicalAllowedPath = (
+	candidate: string,
+	roots: readonly string[] = ICON_ROOTS,
+): boolean => {
 	const normalized = resolve(candidate);
-	return APP_ROOTS.some(root => containsPath(resolve(root), normalized));
+	return roots.some(root => containsPath(resolve(root), normalized));
 };
 
 const mimeFor = (path: string): string | null => {
@@ -94,7 +109,7 @@ const readIconFile = async (candidate: string): Promise<string | null> => {
 	if (!lexicalAllowedPath(candidate)) return null;
 
 	try {
-		const canonical = await canonicalAllowedPath(candidate);
+		const canonical = await canonicalAllowedPath(candidate, ICON_ROOTS);
 		if (!canonical) return null;
 
 		const mime = mimeFor(canonical);
@@ -137,11 +152,11 @@ const readAppInfo = async (id: string): Promise<{ directory: string; appInfo: Ap
 		const directory = join(root, id);
 
 		try {
-			const canonicalDirectory = await canonicalAllowedPath(directory);
+			const canonicalDirectory = await canonicalAllowedPath(directory, APP_ROOTS);
 			if (!canonicalDirectory) continue;
 
 			const appInfoPath = join(canonicalDirectory, 'appinfo.json');
-			const canonicalAppInfoPath = await canonicalAllowedPath(appInfoPath);
+			const canonicalAppInfoPath = await canonicalAllowedPath(appInfoPath, APP_ROOTS);
 			if (!canonicalAppInfoPath) continue;
 
 			const appInfo = JSON.parse(await fs.readFile(canonicalAppInfoPath, 'utf8')) as AppInfo;
