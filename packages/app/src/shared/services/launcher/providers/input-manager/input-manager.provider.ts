@@ -45,7 +45,8 @@ export class InputProvider implements LaunchPointsProvider {
 
 		return message.devices
 			.filter(this.isPhysicalDevice)
-			.map(this.mapDeviceToLaunchPoint);
+			// Arrow call: autoBind only binds annotated members, and this one reads this.icons.
+			.map(device => this.mapDeviceToLaunchPoint(device));
 	}
 
 	private loadIcon(device: Device): void {
